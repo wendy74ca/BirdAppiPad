@@ -30,6 +30,7 @@ a{color:inherit}
 #kb{display:none}
 #flt{position:relative}#flt summary{list-style:none;cursor:pointer;font:inherit;padding:5px 8px;border:1px solid var(--line);background:#fffaf0;border-radius:6px;white-space:nowrap}#flt summary::-webkit-details-marker{display:none}#flt .fp{position:absolute;right:0;top:calc(100% + 4px);z-index:30;background:#fffaf0;border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:250px;box-shadow:0 4px 14px #0003}#flt label{display:flex;gap:7px;align-items:center;padding:3px 0;white-space:nowrap}#flt .fa{display:flex;gap:12px;padding:0 0 6px;margin-bottom:4px;border-bottom:1px solid var(--line);font-size:13px}#flt .fa a{cursor:pointer}
 body{height:100vh;height:100dvh;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#snd{left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));text-align:center}#snd button{font-size:16px;padding:10px 18px;margin:0}#snd button#hb{background:#4a8fd8;color:#fff;border:0}
 header{padding:6px 14px;gap:8px;flex-wrap:wrap}h1{font-size:16px;white-space:nowrap}#sum{font-size:12px}
 select,button,#flt summary{font-size:13px;padding:5px 9px}
 #st{overflow-y:auto;scrollbar-gutter:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom}#cv{touch-action:pan-x pan-y pinch-zoom}
@@ -147,7 +148,7 @@ async function target(p){
 async function get(u){let r=await fetch(u+'&key='+K);if(r.status==401||r.status==403)r=await fetch(u,{headers:{'X-eBirdApiToken':K}});if(!r.ok)throw r.status;return r.json()}
 const fmt=s=>new Date(s.replace(' ','T')).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 function tip(ev,t){const e=$('#tip'),b=t.b;
-  e.innerHTML=`<b>${esc(b.comName)}</b><br>${b.nw?'<b>✨ New in the last 12 hours</b><br>':''}Latest report: ${fmt(b.obsDt)}${b.howMany?' ('+b.howMany+' seen)':''}<br>${esc(b.locName)}${(hasD(b.sciName,b.comName)||{}).st?'<br><i>Drawing is of the closely related '+hasD(b.sciName,b.comName).st+'</i>':''}<br><small>${nos(b)?'No recording available':'Tap to hear it'} · hold for eBird</small>`;
+  e.innerHTML=`<b>${esc(b.comName)}</b><br>${b.nw?'<b>✨ New in the last 12 hours</b><br>':''}Latest report: ${fmt(b.obsDt)}${b.howMany?' ('+b.howMany+' seen)':''}<br>${esc(b.locName)}${(hasD(b.sciName,b.comName)||{}).st?'<br><i>Drawing is of the closely related '+hasD(b.sciName,b.comName).st+'</i>':''}<br><small>${nos(b)?'No recording available · ':''}Hold for eBird</small>`;
   e.style.display='block';e.style.left=Math.min(ev.clientX+14,innerWidth-270)+'px';e.style.top=ev.clientY+14+'px'}
 let NOSND=new Set(["cistothorus-paludicola","sula-brewsteri"]),XN=new Set;try{XN=new Set(JSON.parse(ls('xcn')||'[]'))}catch(e){}
 const sgn=b=>b.sciName.toLowerCase().replace(/ /g,'-'),nos=b=>NOSND.has(sgn(b))||XN.has(sgn(b));
@@ -214,12 +215,12 @@ function render(){
   let pt=null,lt=null,tt=null,fired=false;
   const clr=()=>{clearTimeout(lt);if(cur){cur.e.classList.remove('lp');cur=null}};
   cv.onpointerdown=ev=>{if(document.body.classList.contains('dm')){setDM(false);fired=true;return}
-    unlock();fired=false;clr();pt=hit(ev);if(!pt)return;cur=pt;
+    fired=false;clr();pt=hit(ev);if(!pt)return;cur=pt;
     lt=setTimeout(()=>{fired=true;pt.e.classList.add('lp');$('#tip').style.display='none';const u='https://ebird.org/species/'+pt.t.b.speciesCode;let w=null;try{w=window.open(u,'_blank')}catch(e){}if(!w)location.href=u;setTimeout(clr,600)},550)};
   cv.onpointermove=ev=>{if(pt&&Math.hypot(ev.movementX||0,ev.movementY||0)>12){clearTimeout(lt)}};
   cv.onpointerup=ev=>{clearTimeout(lt);if(fired){return}
     const p=hit(ev);clr();clearTimeout(tt);
-    if(p){tip(ev,p.t);play(p.t.b,p.e);tt=setTimeout(()=>$('#tip').style.display='none',6000)}else $('#tip').style.display='none'};
+    if(p){tip(ev,p.t);offerSound(p.t.b,p.e);tt=setTimeout(()=>$('#tip').style.display='none',6000)}else{$('#tip').style.display='none';if(OFFER){OFFER=0;snd('')}}};
   cv.onpointercancel=()=>{clr()};
 
   const last=birds.map(b=>b.obsDt).sort().pop(),nd=T.filter(t=>!t.d);
@@ -280,7 +281,7 @@ const opt=p=>`<option>${esc(p[0])}</option>`;
 function fillLoc(ri){const gs=REG[ri][1].map(n=>PL.find(g=>g[0]===n));
   $('#loc').innerHTML=gs.length>1?gs.map(g=>`<optgroup label="${esc(g[0]==='Richmond hotspots'?'Richmond hotspots':'Whole areas')}">${g[1].map(opt).join('')}</optgroup>`).join(''):gs[0][1].map(opt).join('')}
 $('#reg').innerHTML=REG.map((r,i)=>`<option value="${i}">${esc(r[0])}</option>`).join('');
-{const sv=find(ls('loc')||'Park Lake Provincial Park'),gi=PL.findIndex(g=>g[1].includes(sv)),ri=Math.max(0,REG.findIndex(r=>r[1].includes(PL[gi][0])));
+{const sv=find(ls('loc')||'Steveston (whole area)'),gi=PL.findIndex(g=>g[1].includes(sv)),ri=Math.max(0,REG.findIndex(r=>r[1].includes(PL[gi][0])));
  $('#reg').value=ri;fillLoc(ri);$('#loc').value=sv[0]}
 $('#reg').onchange=()=>{fillLoc(+$('#reg').value);ls('loc',$('#loc').value);load()};
 $('#loc').onchange=()=>{ls('loc',$('#loc').value);load()};$('#back').value=ls('bk')||'7';$('#back').onchange=()=>{ls('bk',$('#back').value);load()};
@@ -293,9 +294,10 @@ function fillFlt(){$('#fp').innerHTML='<div class="fa"><a id="fall">Select all</
   $('#fnone').onclick=()=>{off=new Set(CAT.map(c=>c[0]));ls('off',JSON.stringify([...off]));fillFlt();if(birds.length)render()}}
 fillFlt();addEventListener('click',e=>{const d=$('#flt');if(d.open&&!e.composedPath().includes(d))d.open=false});
 $('#kb').onclick=ask;
-$('#ft').innerHTML='Sightings: <a href="https://ebird.org" target="_blank" rel="noopener">eBird</a> (Cornell Lab of Ornithology) for the place you picked. Birds are drawn in proportion to their real size (approximate), and kept near their family. Drawings: Teddy Warner’s <a href="https://theodore.net/projects/AvianVisitors/" target="_blank" rel="noopener">Avian Visitors</a> and community sets from SupraBitKid, RoqueAlonso and theskyisthelimit (CC BY-NC-SA 4.0), plus some made by the page’s owner. Tap a bird for details and its sound (from <a href="https://xeno-canto.org" target="_blank" rel="noopener">xeno-canto</a> recordists, each credited when played); press and hold to open its eBird page.';
+$('#ft').innerHTML='Sightings: <a href="https://ebird.org" target="_blank" rel="noopener">eBird</a> (Cornell Lab of Ornithology) for the place you picked. Birds are drawn in proportion to their real size (approximate), and kept near their family. Drawings: Teddy Warner’s <a href="https://theodore.net/projects/AvianVisitors/" target="_blank" rel="noopener">Avian Visitors</a> and community sets from SupraBitKid, RoqueAlonso and theskyisthelimit (CC BY-NC-SA 4.0), plus some made by the page’s owner. Tap a bird for details; a button appears to hear its call (sounds from <a href="https://xeno-canto.org" target="_blank" rel="noopener">xeno-canto</a> recordists, each credited when played); press and hold to open its eBird page.';
 let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>birds.length&&render(),250)});
 setInterval(()=>K&&load(),900000);
+let OFFER=0;function offerSound(b,e){if(nos(b)){snd('No recording available for '+esc(b.comName)+'.');return}OFFER=1;snd('<button id="hb">🔊 Hear the '+esc(b.comName)+'</button>');$('#hb').onclick=()=>{OFFER=0;play(b,e)}}
 function setDM(on){document.body.classList.toggle('dm',on);names=on?false:$('#nm').checked;$('#tip').style.display='none';setTimeout(()=>birds.length&&render(),60);if(on){try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}}else{try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}}}
 $('#dm').onclick=()=>setDM(true);
 load();

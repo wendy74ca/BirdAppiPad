@@ -149,7 +149,7 @@ async function target(p){
 async function get(u){let r=await fetch(u+'&key='+K);if(r.status==401||r.status==403)r=await fetch(u,{headers:{'X-eBirdApiToken':K}});if(!r.ok)throw r.status;return r.json()}
 const fmt=s=>new Date(s.replace(' ','T')).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 function tip(ev,t){const e=$('#tip'),b=t.b;
-  e.innerHTML=`<b>${esc(b.comName)}</b><br>${b.nw?'<b>✨ Reported in the last 24 hours</b><br>':''}Latest report: ${fmt(b.obsDt)}${b.howMany?' ('+b.howMany+' seen)':''}<br>${esc(b.locName)}${(hasD(b.sciName,b.comName)||{}).st?'<br><i>Drawing is of the closely related '+hasD(b.sciName,b.comName).st+'</i>':''}<br><small>${nos(b)?'No recording available · ':''}Hold for eBird</small>`;
+  e.innerHTML=`<b>${esc(b.comName)}</b><br>${b.nw?'<b>✨ New here: first report in the last 24 hours</b><br>':''}Latest report: ${fmt(b.obsDt)}${b.howMany?' ('+b.howMany+' seen)':''}<br>${esc(b.locName)}${(hasD(b.sciName,b.comName)||{}).st?'<br><i>Drawing is of the closely related '+hasD(b.sciName,b.comName).st+'</i>':''}<br><small>${nos(b)?'No recording available · ':''}Hold for eBird</small>`;
   e.style.display='block';e.style.left=Math.min(ev.clientX+14,innerWidth-270)+'px';e.style.top=ev.clientY+14+'px'}
 let NOSND=new Set(["cistothorus-paludicola","sula-brewsteri"]),XN=new Set;try{XN=new Set(JSON.parse(ls('xcn')||'[]'))}catch(e){}
 const sgn=b=>b.sciName.toLowerCase().replace(/ /g,'-'),nos=b=>NOSND.has(sgn(b))||XN.has(sgn(b));
@@ -226,7 +226,7 @@ function render(){
 
   const last=birds.map(b=>b.obsDt).sort().pop(),nd=T.filter(t=>!t.d);
   nd.forEach(t=>MS[t.b.sciName]=t.b.comName);ls('ms',JSON.stringify(MS));
-  $('#sum').innerHTML=`${V.length}${V.length<birds.length?' of '+birds.length:''} species · latest report ${fmt(last)}`+(V.some(b=>b.nw)?` · ✨ ${V.filter(b=>b.nw).length} reported in the last 24 hours`:'')+(nd.length?` · <a href="#" id="nd">${nd.length} without a drawing yet</a>`:'');
+  $('#sum').innerHTML=`${V.length}${V.length<birds.length?' of '+birds.length:''} species · latest report ${fmt(last)}`+(V.some(b=>b.nw)?` · ✨ ${V.filter(b=>b.nw).length} new here (first report in the last 24 hours)`:'')+(nd.length?` · <a href="#" id="nd">${nd.length} without a drawing yet</a>`:'');
   if(nd.length)$('#nd').onclick=e=>{e.preventDefault();miss()};
   $('#ex').textContent=ex.length?'eBird locations included: '+ex.join(' · '):'';
 }
@@ -310,8 +310,18 @@ async function findBird(){
     $('#fres').querySelectorAll('button').forEach(b=>b.onclick=()=>run(m[+b.dataset.i]))};
   $('#fgo').onclick=go;$('#fq').onkeydown=ev=>{if(ev.key==='Enter')go()};$('#fq').focus()}
 
-const NEWMS=24*36e5;
-function markNew(L){const now=Date.now();for(const b of L){const d=new Date(b.obsDt.replace(' ','T')).getTime();b.nw=d>now-NEWMS&&d<=now+36e5}}
+const NEWMS=24*36e5,NWC={};
+async function markNew(L,t,bk,place){
+  const now=Date.now(),ms=d=>new Date(d.replace(' ','T')).getTime();
+  L.forEach(b=>b.nw=false);
+  if(bk<=1)return;
+  const todo=[];
+  for(const b of L){const d=ms(b.obsDt);if(!(d>now-NEWMS&&d<=now+36e5))continue;
+    const c=NWC[place+'|'+bk+'|'+b.speciesCode];if(c&&now-c.t<72e5)b.nw=c.v;else todo.push(b)}
+  let i=0;
+  await Promise.all([1,2,3,4,5].map(async()=>{while(i<todo.length&&i<150){const b=todo[i++];
+    try{const R=await get(`https://api.ebird.org/v2/data/obs/${t.S(b.speciesCode)}?${t.q}&back=${bk}&maxResults=10000`);
+      b.nw=!R.some(o=>ms(o.obsDt)<=now-NEWMS);NWC[place+'|'+bk+'|'+b.speciesCode]={t:now,v:b.nw}}catch(e){b.nw=false}}}))}
 async function load(){
   if(!K){ask();return}
   const p=find($('#loc').value),my=++tok;
@@ -320,7 +330,7 @@ async function load(){
     const L=await get(`https://api.ebird.org/v2/data/obs/${t.L}?${t.q}&back=${bk}&cat=species&maxResults=1000`);
     if(my!==tok)return;
     const u={};for(const b of L){const o=u[b.speciesCode];if(!o||b.obsDt>o.obsDt)u[b.speciesCode]=b}
-    const L2=Object.values(u);markNew(L2);birds=L2;ex=t.names;render()}
+    const L2=Object.values(u);note('Checking which birds are new here…');await markNew(L2,t,+bk,p[0]);if(my!==tok)return;birds=L2;ex=t.names;render()}
   catch(e){if(my===tok)note(e=='nomatch'?'eBird has no hotspot matching that name. Try the Steveston or Richmond area view.':e==401||e==403?'eBird didn’t accept that API key.':'Couldn’t reach eBird just now.',e==401||e==403)}
 }
 const REG=[['Richmond, BC',['Steveston & Richmond, BC','Richmond hotspots']],['Nelson, BC',['Nelson, BC (Kootenays)']],['Southern Alberta',['Southern Alberta']]];

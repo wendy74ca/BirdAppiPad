@@ -47,9 +47,27 @@ footer{font-size:10px;padding:4px 14px;border-top:0;opacity:.6}
 .b.lp{transform:scale(1.12);z-index:6;transition:transform .5s}
 body.dm header,body.dm footer,body.dm #ex{display:none}
 body.dm{background:var(--bg)}
+#nr.on{background:#3b2f24;color:#fff;border-color:#3b2f24}
+@media screen and (max-width:700px){
+header{padding:6px 10px;gap:6px}h1{font-size:15px;margin:0 auto 0 0}#sum{width:100%}
+#ctl{display:flex;flex-wrap:wrap;gap:6px;width:100%}
+#ctl select,#ctl button,#flt summary{font-size:16px;padding:8px 10px;min-height:40px}
+#ctl label{font-size:15px;display:flex;align-items:center;gap:4px}
+#nr{flex:1 1 60%}#nrd{flex:0 0 auto}#reg,#loc{flex:1 1 45%;min-width:0}#back{flex:1 1 40%}
+#dm{display:none}
+#flt .fp{left:0;right:auto;min-width:min(280px,86vw);max-height:60vh;overflow:auto}
+#pn>div{width:96vw!important;max-height:92vh!important;padding:12px}
+#pn input,#pn select,#pn textarea{font-size:16px}
+#snd{bottom:calc(76px + env(safe-area-inset-bottom));max-width:calc(100vw - 20px)}
+#act{right:10px}
+#mtab table,#mtab tbody,#mtab tr,#mtab td{display:block;width:100%}
+#mtab tr:first-child{display:none}
+#mtab tr{border-bottom:1px solid var(--line);padding:6px 0}#mtab td{border:0;padding:2px 0}#mtab td:first-child{font-weight:bold}
+#mtab input{width:100%;min-width:0}
+#fres{overflow-x:auto}footer{font-size:11px}#ex{padding:4px 10px}}
 </style></head><body>
 <header><h1>The Neighbourhood Flock</h1><span id="sum"></span><div id="ctl">
-<select id="reg"></select><select id="loc"></select>
+<button id="nr">📍 Near me</button><select id="nrd" style="display:none"><option value="1">1 km</option><option value="2">2 km</option><option value="5">5 km</option><option value="10">10 km</option><option value="25">25 km</option></select> <select id="reg"></select><select id="loc"></select>
 <select id="back"><option value="3">Last 3 days</option><option value="7" selected>Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select>
 <details id="flt"><summary id="fs">All birds ▾</summary><div class="fp" id="fp"></div></details>
 <label><input type="checkbox" id="nm" checked> Names</label>
@@ -154,8 +172,8 @@ async function target(p){
 async function get(u){let r=await fetch(u+'&key='+K);if(r.status==401||r.status==403)r=await fetch(u,{headers:{'X-eBirdApiToken':K}});if(!r.ok)throw r.status;return r.json()}
 const fmt=s=>new Date(s.replace(' ','T')).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 function tip(ev,t){const e=$('#tip'),b=t.b;
-  e.innerHTML=`<b>${esc(b.comName)}</b><br>${b.nw?'<b>✨ New here: first reported yesterday or today</b><br>':''}Latest report: ${fmt(b.obsDt)}${b.howMany?' ('+b.howMany+' seen)':''}<br>${esc(b.locName)}${(hasD(b.sciName,b.comName)||{}).st?'<br><i>Drawing is of the closely related '+hasD(b.sciName,b.comName).st+'</i>':''}${mlNote(b)}<br><small>${nos(b)?'No recording available · ':''}Hold for eBird</small>`;
-  e.style.display='block';e.style.left=Math.min(ev.clientX+14,innerWidth-270)+'px';e.style.top=ev.clientY+14+'px'}
+  e.innerHTML=`<b>${esc(b.comName)}</b><br>${b.nw?'<b>✨ New here: first reported yesterday or today</b><br>':''}Latest report: ${fmt(b.obsDt)}${b.howMany?' ('+b.howMany+' seen)':''}<br>${esc(b.locName)}${away(b)}${(hasD(b.sciName,b.comName)||{}).st?'<br><i>Drawing is of the closely related '+hasD(b.sciName,b.comName).st+'</i>':''}${mlNote(b)}<br><small>${nos(b)?'No recording available · ':''}Hold for eBird</small>`;
+  e.style.display='block';e.style.left=Math.min(ev.clientX+14,innerWidth-270)+'px';e.style.top=Math.min(ev.clientY+14,innerHeight-150)+'px'}
 let ML={};try{ML=JSON.parse(ls('mylist')||'{}')}catch(e){}
 for(const c in ML){const v=ML[c];if(!Array.isArray(v.list)){v.list=v.d?[{d:v.d,p:v.p||''}]:[];delete v.d;delete v.p}}
 const saveML=()=>ls('mylist',JSON.stringify(ML)),mlCount=()=>Object.keys(ML).length,nSight=()=>Object.values(ML).reduce((a,v)=>a+v.list.length,0);
@@ -164,25 +182,43 @@ const fmtD=d=>{try{return new Date(d+'T12:00:00').toLocaleDateString([],{month:'
 const lastS=v=>v.list.reduce((a,b)=>a.d>=b.d?a:b);
 function updML(){$('#ml').textContent='My list ('+mlCount()+')'}
 function mlNote(b){const v=ML[b.speciesCode];if(!v||!v.list.length)return'';const l=lastS(v);return '<br>✓ On your list: seen '+v.list.length+(v.list.length==1?' time':' times')+', last '+esc(fmtD(l.d))+(l.p?' at '+esc(l.p):'')}
-function addSight(c,n,s,d,p){const v=ML[c]||(ML[c]={n,s:s||'',list:[]});if(v.list.some(x=>x.d===d&&x.p===p)){if(!v.list.length)delete ML[c];return false}v.list.push({d,p});saveML();updML();return true}
+function addSight(c,n,s,d,p,la,ln){const v=ML[c]||(ML[c]={n,s:s||'',list:[]});const o=v.list.find(x=>x.d===d&&x.p===p);if(o){if(o.la==null&&la!=null&&isFinite(la)){o.la=+(+la).toFixed(5);o.ln=+(+ln).toFixed(5);saveML()}return false}const x={d,p};if(la!=null&&isFinite(la)){x.la=+(+la).toFixed(5);x.ln=+(+ln).toFixed(5)}v.list.push(x);saveML();updML();return true}
+let NEAR=null;
+const hav=(a,b,c,d)=>{const r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 12742*Math.asin(Math.sqrt(x))};
+function geo(maxAge){return new Promise(r=>{if(!navigator.geolocation)return r(null);navigator.geolocation.getCurrentPosition(p=>r({la:+p.coords.latitude.toFixed(5),ln:+p.coords.longitude.toFixed(5)}),()=>r(null),{enableHighAccuracy:true,timeout:10000,maximumAge:maxAge})})}
+function away(b){if(!NEAR||b.lat==null)return'';const d=hav(NEAR.la,NEAR.ln,b.lat,b.lng);return' · '+(d<1?Math.round(d*1000)+' m':d.toFixed(1)+' km')+' away'}
+function nearName(la,ln){let best=null,bd=1.5;for(const b of birds||[]){if(b.lat==null)continue;const d=hav(la,ln,b.lat,b.lng);if(d<bd){bd=d;best=b.locName}}return best||('My location ('+la.toFixed(3)+', '+ln.toFixed(3)+')')}
+async function hereFor(b){if(NEAR){const g=await geo(120000),la=g?g.la:NEAR.la,ln=g?g.ln:NEAR.ln;return{p:nearName(la,ln),la,ln}}return{p:$('#loc').value,la:b.lat,ln:b.lng}}
+function coordsFor(p,skip){if(!p)return null;for(const v of Object.values(ML))for(const x of v.list)if(x!==skip&&x.p===p&&x.la!=null)return[x.la,x.ln];const q=P.find(z=>z[0]===p);if(!q)return null;const c=typeof q[1]!=='string'?q[1]:q[2];return c?[c[0],c[1]]:null}
+function ebirdCSV(R){
+  const q=s=>'"'+String(s==null?'':s).replace(/"/g,'""')+'"',out=[];let skip=0;
+  let sv=0;for(const r of R){const x=r.x,v=r.v;if(x.la==null&&x.p){const cc=coordsFor(x.p,x);if(cc){x.la=cc[0];x.ln=cc[1];sv=1}}if(x.la==null||x.ln==null||!x.p){skip++;continue}
+    const sp=(v.s||'').split(' '),us=x.la<49,pr=us?'':((x.ln<-120||(x.ln<-114.2&&x.la<54.5))?'BC':'AB'),[yy,mm,dd]=x.d.split('-');
+    out.push([v.n,sp[0]||'',sp.slice(1).join(' '),'X','',x.p,x.la,x.ln,mm+'/'+dd+'/'+yy,'',pr,us?'US':'CA','Incidental',1,'','N','','','Logged with The Neighbourhood Flock'].map(q).join(','))}
+  if(sv)saveML();
+  if(!out.length){$('#mres').textContent=(skip?skip+(skip==1?' sighting has':' sightings have')+' no map location, so none could be exported. ':'Nothing to export. ')+'Sightings added with “I saw this” get a location automatically.';return}
+  const txt=out.join('\r\n')+'\r\n';
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv'}));a.download='my-birds-for-ebird.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}catch(e){}
+  $('#mx').value=txt;
+  $('#mres').innerHTML='Exported '+out.length+' sighting'+(out.length==1?'':'s')+(skip?'; '+skip+' left out because they have no map location (edit the place on those rows to a known place)':'')+'. Next, sign in at ebird.org, choose Submit, then Import Data, pick “eBird Record Format” and upload the file. <a href="https://support.ebird.org/support/solutions/articles/48000907878" target="_blank" rel="noopener">eBird’s import help</a>'}
 let AT;
 function offerSeen(b,el){
   const e=$('#act');clearTimeout(AT);
   const n=()=>ML[b.speciesCode]?ML[b.speciesCode].list.length:0;
   const draw=m=>{e.innerHTML='<button id="sb">'+(m||(n()?'✓ Seen again · add a sighting':'✓ I saw this'))+'</button>';e.style.display='block';
-    $('#sb').onclick=()=>{const ok=addSight(b.speciesCode,b.comName,b.sciName,today(),$('#loc').value);if(el)el.classList.add('sn');
+    $('#sb').onclick=async()=>{const h=await hereFor(b);const ok=addSight(b.speciesCode,b.comName,b.sciName,today(),h.p,h.la,h.ln);if(el)el.classList.add('sn');
       draw(ok?'✓ Added to your list ('+n()+(n()==1?' sighting':' sightings')+')':'Already on your list for today here');clearTimeout(AT);AT=setTimeout(()=>e.style.display='none',3000)}};
   draw();AT=setTimeout(()=>e.style.display='none',7000)}
 function mergeML(o){let k=0;for(const[c,v]of Object.entries(o||{})){if(!v||typeof v.n!=='string')continue;
   const L=Array.isArray(v.list)?v.list:(v.d?[{d:v.d,p:v.p}]:[]);
-  for(const x of L){if(!x||!/^\d{4}-\d{2}-\d{2}$/.test(x.d||''))continue;if(addSight(c,v.n,v.s,x.d,x.p||''))k++}}return k}
+  for(const x of L){if(!x||!/^\d{4}-\d{2}-\d{2}$/.test(x.d||''))continue;if(addSight(c,v.n,v.s,x.d,x.p||'',x.la,x.ln))k++}}return k}
 async function myList(){
   const e=panel(`<h3 style="margin:0 0 6px">My bird list</h3><p id="mls" style="margin:0 0 8px"></p>
   <p><input id="mq" placeholder="Add a bird, e.g. chickadee" style="width:100%;box-sizing:border-box" autocomplete="off"></p>
-  <p><input type="date" id="md" value="${today()}"> <input id="mp" list="mpl" value="${esc($('#loc').value)}" placeholder="Place" style="width:min(240px,100%)"><datalist id="mpl">${[...new Set(P.map(p=>p[0]).concat(Object.values(ML).flatMap(v=>v.list.map(x=>x.p)).filter(Boolean)))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist> <button id="mad">Add sighting</button></p>
+  <p><input type="date" id="md" value="${today()}"> <input id="mp" list="mpl" value="${esc(NEAR?nearName(NEAR.la,NEAR.ln):$('#loc').value)}" placeholder="Place" style="width:min(240px,100%)"><datalist id="mpl">${[...new Set(P.map(p=>p[0]).concat(Object.values(ML).flatMap(v=>v.list.map(x=>x.p)).filter(Boolean)))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist> <button id="mad">Add sighting</button></p>
   <div id="mres"></div>
   <p><input id="mf" type="search" placeholder="Search your list" style="width:min(240px,100%)"> <select id="mso"><option value="new">Newest first</option><option value="az">Bird A–Z</option></select></p>
-  <p>Show: <select id="myr"></select> <select id="mpf" style="max-width:230px"></select> <button id="mpr">Print</button></p>
+  <p>Show: <select id="myr"></select> <select id="mpf" style="max-width:230px"></select> <button id="mpr">Print</button> <button id="meb">Export for eBird</button></p>
   <div id="mtab"></div><div id="ptab" class="pr"></div>
   <details><summary>Back up or move this list</summary><p><small>Export, then copy the text and paste it into Import on another device or browser. Importing adds sightings you don’t already have.</small></p><textarea id="mx" rows="5" style="width:100%;box-sizing:border-box"></textarea><p><button id="mex">Export</button> <button id="mim">Import</button></p></details>`);
   e.className='fb';
@@ -199,12 +235,12 @@ async function myList(){
     $('#mls').textContent=mlCount()+(mlCount()==1?' bird':' birds')+', '+nSight()+(nSight()==1?' sighting':' sightings')+(q||$('#myr').value||$('#mpf').value?'. Showing '+R.length+' matching.':'. Names show in green on the collage.');
     $('#mtab').innerHTML=R.length?`<table><tr><th>Bird</th><th>Date seen</th><th>Place</th><th></th></tr>${R.map(r=>`<tr><td>${esc(r.v.n)}</td><td><input type="date" data-c="${esc(r.c)}" data-i="${r.i}" data-f="d" value="${esc(r.x.d)}"></td><td><input data-c="${esc(r.c)}" data-i="${r.i}" data-f="p" list="mpl" value="${esc(r.x.p||'')}" style="width:100%;min-width:130px;box-sizing:border-box"></td><td><button data-c="${esc(r.c)}" data-i="${r.i}" title="Remove this sighting">×</button></td></tr>`).join('')}</table>`:(mlCount()?'<p>No matches.</p>':'<p>Nothing here yet. Click a bird in the collage and press “I saw this”, or add one above.</p>');
     $('#mtab').querySelectorAll('button').forEach(b=>b.onclick=()=>{const v=ML[b.dataset.c];if(!v)return;v.list.splice(+b.dataset.i,1);if(!v.list.length)delete ML[b.dataset.c];saveML();updML();draw();if(birds.length)render()});
-    $('#mtab').querySelectorAll('input').forEach(i=>i.onchange=()=>{const v=ML[i.dataset.c],x=v&&v.list[+i.dataset.i];if(!x)return;if(i.dataset.f==='d'){if(!i.value){i.value=x.d;return}x.d=i.value}else x.p=i.value.trim();saveML();$('#mres').textContent='Saved.'});
+    $('#mtab').querySelectorAll('input').forEach(i=>i.onchange=()=>{const v=ML[i.dataset.c],x=v&&v.list[+i.dataset.i];if(!x)return;if(i.dataset.f==='d'){if(!i.value){i.value=x.d;return}x.d=i.value}else{x.p=i.value.trim();const cc=coordsFor(x.p,x);if(cc){x.la=cc[0];x.ln=cc[1]}}saveML();$('#mres').textContent='Saved.'});
     const G={};R.forEach(r=>(G[r.c]=G[r.c]||{v:r.v,xs:[]}).xs.push(r.x));
     const gs=Object.values(G).sort($('#mso').value==='az'?(a,b)=>a.v.n.localeCompare(b.v.n):(a,b)=>(lastS({list:b.xs}).d<lastS({list:a.xs}).d?-1:1));
     $('#ptab').innerHTML=`<h2>My bird list</h2><p>${gs.length} bird${gs.length==1?'':'s'}, ${R.length} sighting${R.length==1?'':'s'}${[$('#myr').value,$('#mpf').value,q?'“'+q+'”':''].filter(Boolean).map(esc).join(', ')?' — '+[$('#myr').value,$('#mpf').value,q?'“'+q+'”':''].filter(Boolean).map(esc).join(', '):''}. Printed ${esc(fmtD(today()))}.</p><table><tr><th>Bird</th><th>Seen</th></tr>${gs.map(g=>`<tr><td>${esc(g.v.n)}</td><td>${g.xs.slice().sort((a,b)=>a.d<b.d?1:-1).map(x=>esc(fmtD(x.d))+(x.p?' · '+esc(x.p):'')).join('<br>')}</td></tr>`).join('')}</table>`};
   const add=sp=>{const d=$('#md').value||today(),p=$('#mp').value.trim();
-    if(!addSight(sp.c,sp.n,sp.s,d,p)){$('#mres').textContent='That sighting of '+sp.n+' is already on your list.';return}
+    const cc=coordsFor(p)||(NEAR&&p===nearName(NEAR.la,NEAR.ln)?[NEAR.la,NEAR.ln]:[]);if(!addSight(sp.c,sp.n,sp.s,d,p,cc[0],cc[1])){$('#mres').textContent='That sighting of '+sp.n+' is already on your list.';return}
     $('#mres').textContent='Added '+sp.n+'.';$('#mq').value='';draw();if(birds.length)render()};
   const go=async()=>{const q=$('#mq').value.trim();if(!q)return;
     if(!K){$('#mres').textContent='Paste your eBird key first (it is needed to look up bird names).';return}
@@ -217,7 +253,7 @@ async function myList(){
     $('#mres').querySelectorAll('button').forEach(b=>b.onclick=()=>add(m[+b.dataset.i]))};
   $('#mad').onclick=go;$('#mq').onkeydown=ev=>{if(ev.key==='Enter')go()};
   $('#mf').oninput=draw;$('#mso').onchange=draw;$('#myr').onchange=draw;$('#mpf').onchange=draw;$('#mpr').onclick=()=>{draw();window.print()};
-  $('#mex').onclick=()=>{$('#mx').value=JSON.stringify(ML);$('#mx').select()};
+  $('#mex').onclick=()=>{$('#mx').value=JSON.stringify(ML);$('#mx').select()};$('#meb').onclick=()=>ebirdCSV(rowsOf());
   $('#mim').onclick=()=>{try{const n=mergeML(JSON.parse($('#mx').value));saveML();updML();draw();if(birds.length)render();$('#mres').textContent=n?'Imported '+n+' sighting'+(n==1?'':'s')+'.':'Nothing new to import.'}catch(x){$('#mres').textContent='That text doesn’t look like an exported list.'}};
   draw()}
 let NOSND=new Set(["cistothorus-paludicola","sula-brewsteri"]),XN=new Set;try{XN=new Set(JSON.parse(ls('xcn')||'[]'))}catch(e){}
@@ -409,7 +445,8 @@ async function markNew(L,t,bk,place){
     NWC[place+'|'+bk+'|'+b.speciesCode]={t:now,v:b.nw}}}
 async function load(){
   if(!K){ask();return}
-  const p=find($('#loc').value),my=++tok;
+  if(NEAR){const g=await geo(120000);if(g){NEAR.la=g.la;NEAR.ln=g.ln}}
+  const p=NEAR?['Near me '+NEAR.la.toFixed(2)+','+NEAR.ln.toFixed(2)+' '+NEAR.d+'km',[NEAR.la,NEAR.ln,NEAR.d]]:find($('#loc').value),my=++tok;
   note('Loading…');$('#ex').textContent='';
   try{const t=await target(p),bk=$('#back').value;
     const L=await get(`https://api.ebird.org/v2/data/obs/${t.L}?${t.q}&back=${bk}&cat=species&maxResults=1000`);
@@ -425,8 +462,8 @@ function fillLoc(ri){const gs=REG[ri][1].map(n=>PL.find(g=>g[0]===n));
 $('#reg').innerHTML=REG.map((r,i)=>`<option value="${i}">${esc(r[0])}</option>`).join('');
 {const sv=find(ls('loc')||'Steveston (whole area)'),gi=PL.findIndex(g=>g[1].includes(sv)),ri=Math.max(0,REG.findIndex(r=>r[1].includes(PL[gi][0])));
  $('#reg').value=ri;fillLoc(ri);$('#loc').value=sv[0]}
-$('#reg').onchange=()=>{fillLoc(+$('#reg').value);ls('loc',$('#loc').value);load()};
-$('#loc').onchange=()=>{ls('loc',$('#loc').value);load()};$('#back').value=ls('bk')||'7';$('#back').onchange=()=>{ls('bk',$('#back').value);load()};
+$('#reg').onchange=()=>{setNear(0);fillLoc(+$('#reg').value);ls('loc',$('#loc').value);load()};
+$('#loc').onchange=()=>{setNear(0);ls('loc',$('#loc').value);load()};$('#back').value=ls('bk')||'7';$('#back').onchange=()=>{ls('bk',$('#back').value);load()};
 $('#nm').checked=names;$('#nm').onchange=e=>{names=e.target.checked;ls('nm',names?'1':'0');if(birds.length)render()};
 function fillFlt(){$('#fp').innerHTML='<div class="fa"><a id="fall">Select all</a><a id="fnone">Clear all</a></div>'+CAT.map(c=>`<label><input type="checkbox" data-c="${esc(c[0])}"${off.has(c[0])?'':' checked'}> ${esc(c[0])}</label>`).join('');
   const n=CAT.length-off.size;$('#fs').textContent=(n===CAT.length?'All birds':n===0?'No birds':n+' of '+CAT.length+' types')+' ▾';
@@ -437,11 +474,20 @@ function fillFlt(){$('#fp').innerHTML='<div class="fa"><a id="fall">Select all</
 fillFlt();addEventListener('click',e=>{const d=$('#flt');if(d.open&&!e.composedPath().includes(d))d.open=false});
 $('#kb').onclick=ask;$('#fb').onclick=findBird;$('#ml').onclick=myList;updML();
 $('#ft').innerHTML='Sightings: <a href="https://ebird.org" target="_blank" rel="noopener">eBird</a> (Cornell Lab of Ornithology) for the place you picked. Birds are drawn in proportion to their real size (approximate), and kept near their family. Drawings: Teddy Warner’s <a href="https://theodore.net/projects/AvianVisitors/" target="_blank" rel="noopener">Avian Visitors</a> and community sets from SupraBitKid, RoqueAlonso and theskyisthelimit (CC BY-NC-SA 4.0), plus some made by the page’s owner. Tap a bird for details; a button appears to hear its call (sounds from <a href="https://xeno-canto.org" target="_blank" rel="noopener">xeno-canto</a> recordists, each credited when played); press and hold to open its eBird page. Names in green are birds on your list (My list).';
+{const CR=$('#ft').innerHTML;const short=()=>{$('#ft').innerHTML='<a id="crb" style="cursor:pointer;text-decoration:underline">ⓘ Credits</a>';$('#ft').style.cssText='padding:3px 10px;text-align:right;font-size:12px';$('#crb').onclick=()=>panel('<h3 style="margin:0 0 8px">Credits</h3><p style="font-size:14px;line-height:1.45">'+CR+'</p>')};setTimeout(short,5000)}
 let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>birds.length&&render(),250)});
 setInterval(()=>K&&load(),900000);
 let OFFER=0;function offerSound(b,e){if(nos(b)){snd('No recording available for '+esc(b.comName)+'.');return}OFFER=1;snd('<button id="hb">🔊 Hear the '+esc(b.comName)+'</button>');$('#hb').onclick=()=>{OFFER=0;play(b,e)}}
 function setDM(on){document.body.classList.toggle('dm',on);names=on?false:$('#nm').checked;$('#tip').style.display='none';setTimeout(()=>birds.length&&render(),60);if(on){try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}}else{try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}}}
 $('#dm').onclick=()=>setDM(true);
-load();
+const PHONE=false;
+function syncNear(){$('#reg').style.display=$('#loc').style.display=NEAR?'none':'';$('#nr').classList.toggle('on',!!NEAR);$('#nr').textContent=NEAR?'📍 Near me · on (tap to turn off)':'📍 Near me';$('#nrd').style.display=NEAR?'':'none'}
+function setNear(on){if(!on){NEAR=null;ls('near','0')}syncNear()}
+async function goNear(){note('Finding your location…');const g=await geo(60000);
+  if(!g){NEAR=null;syncNear();ls('near','0');load();snd('Couldn’t get your location, so showing '+esc($('#loc').value)+'. Allow Location for this site in your phone or browser settings, then tap 📍 Near me.');return}
+  NEAR={la:g.la,ln:g.ln,d:+$('#nrd').value};ls('near','1');syncNear();load()}
+$('#nrd').value=ls('nrd')||'5';$('#nr').onclick=()=>{if(NEAR){setNear(0);load()}else goNear()};
+$('#nrd').onchange=()=>{ls('nrd',$('#nrd').value);if(NEAR){NEAR.d=+$('#nrd').value;load()}};
+if(ls('near')==='1'||(PHONE&&ls('near')==null))goNear();else load();
 (function(){let wl;async function w(){try{if(navigator.wakeLock&&document.visibilityState==='visible')wl=await navigator.wakeLock.request('screen')}catch(e){}}w();document.addEventListener('visibilitychange',w);addEventListener('click',w,{once:true})})();
 </script></body></html>
